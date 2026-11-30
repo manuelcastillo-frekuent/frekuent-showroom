@@ -9,6 +9,7 @@
     "dev:services": "vite --mode services",
     "build": "tsc -b && vite build",
     "build:services": "tsc -b && vite build --mode services",
+    "build:offline": "tsc -b && vite build --mode offline",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
     "lint": "eslint .",

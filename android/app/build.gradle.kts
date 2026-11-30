@@ -4,7 +4,7 @@ plugins {
     id("com.android.application")
 }
 
-// The web build is the whole app: the APK only hosts it. Run `pnpm build` first.
+// The web build is the whole app: the APK only hosts it. Run `pnpm build:offline` first.
 val webDist = rootDir.resolve("../dist")
 
 // `-PshowroomUrl=https://…` (or ORG_GRADLE_PROJECT_showroomUrl) points the online APK at another web.
@@ -35,14 +35,14 @@ android {
         versionName = "0.1.0"
     }
 
-    // Only the online APK talks to the Payments API. The offline one is demo-only and is
-    // handed to third parties (screen vendors, fairs), so it must not carry the secret.
-    fun com.android.build.api.dsl.ApplicationProductFlavor.paymentsAccess(withCredentials: Boolean) {
-        fun value(name: String) = quoted(if (withCredentials) secret(name) else "")
-        buildConfigField("String", "AUTH_URL", value("showroomAuthUrl"))
-        buildConfigField("String", "PAYMENTS_URL", value("showroomPaymentsUrl"))
-        buildConfigField("String", "CLIENT_CODE", value("showroomClientCode"))
-        buildConfigField("String", "CLIENT_SECRET", value("showroomClientSecret"))
+    // Only the online APK talks to the Payments API (its PaymentsBridge and ShowroomNative
+    // live in src/online). The offline one is demo-only and is handed to third parties
+    // (screen vendors, fairs), so it carries no bridge, credentials or endpoints.
+    fun com.android.build.api.dsl.ApplicationProductFlavor.paymentsAccess() {
+        buildConfigField("String", "AUTH_URL", quoted(secret("showroomAuthUrl")))
+        buildConfigField("String", "PAYMENTS_URL", quoted(secret("showroomPaymentsUrl")))
+        buildConfigField("String", "CLIENT_CODE", quoted(secret("showroomClientCode")))
+        buildConfigField("String", "CLIENT_SECRET", quoted(secret("showroomClientSecret")))
     }
 
     // Two APKs with different ids so both can sit on the same totem and the operator
@@ -56,7 +56,6 @@ android {
             versionNameSuffix = "-offline"
             resValue("string", "app_name", "Showroom Offline")
             buildConfigField("String", "START_URL", "\"https://appassets.androidplatform.net/index.html\"")
-            paymentsAccess(withCredentials = false)
         }
         // Loads the hosted web: a redeploy reaches the totem with no reinstall.
         create("online") {
@@ -65,7 +64,7 @@ android {
             versionNameSuffix = "-online"
             resValue("string", "app_name", "Showroom Online")
             buildConfigField("String", "START_URL", "\"$hostedUrl\"")
-            paymentsAccess(withCredentials = true)
+            paymentsAccess()
         }
     }
 
@@ -89,7 +88,7 @@ android {
 tasks.matching { it.name.matches(Regex("preOffline\\w*Build")) }.configureEach {
     doFirst {
         check(webDist.resolve("index.html").exists()) {
-            "No web build in $webDist. Run `pnpm build` in the showroom repo first."
+            "No web build in $webDist. Run `pnpm build:offline` in the showroom repo first."
         }
     }
 }

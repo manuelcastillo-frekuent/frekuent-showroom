@@ -10,5 +10,8 @@ interface ImportMetaEnv {
   readonly VITE_MACHINE_SCALE?: string;
 }
 
+/** Set by vite.config.ts: false in `build:offline`, which ships without the Payments API. */
+declare const __PAYMENTS_S2S__: boolean;
+
 /** Set by vite.config.ts: dev-server client credentials, always null in a build. */
 declare const __DEV_CLIENT_CREDENTIALS__: { clientCode: string; clientSecret: string } | null;

@@ -15,7 +15,11 @@ export default defineConfig(({ command, mode }) => {
 
   return {
     plugins: [react()],
-    define: { __DEV_CLIENT_CREDENTIALS__: JSON.stringify(devClient) },
+    define: {
+      __DEV_CLIENT_CREDENTIALS__: JSON.stringify(devClient),
+      // `--mode offline` (the offline APK) leaves the Payments API client out of the bundle.
+      __PAYMENTS_S2S__: JSON.stringify(mode !== 'offline'),
+    },
     resolve: {
       alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
     },

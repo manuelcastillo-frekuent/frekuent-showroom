@@ -19,7 +19,7 @@ Hace falta el JDK que trae Android Studio (no hay Java en el PATH) y `local.prop
 
 ### Payments API: credenciales en la APK
 
-El `client_secret` del showroom **no puede ir en la web** (todo lo que carga la WebView es público), así que la APK lo guarda y hace de intermediaria con el puente `ShowroomNative` ([`ShowroomNative.java`](app/src/main/java/com/frekuent/showroom/ShowroomNative.java)):
+El `client_secret` del showroom **no puede ir en la web** (todo lo que carga la WebView es público), así que la APK Online lo guarda y hace de intermediaria con el puente `ShowroomNative` ([`ShowroomNative.java`](app/src/online/java/com/frekuent/showroom/ShowroomNative.java)):
 
 - `getAccessToken`: pide y renueva el token al auth-service y a la web solo le da el `access_token`.
 - `request`: hace la petición HTTP desde Android, donde no hay CORS (la Payments API no lo tiene). Solo acepta la URL de pagos configurada.
@@ -36,17 +36,15 @@ showroomClientSecret=…
 
 También valen como `-P` u `ORG_GRADLE_PROJECT_<nombre>`. Cambiar estas URLs o credenciales **sí obliga a recompilar y reinstalar** la APK. Sin ellas, la APK funciona igual en modo demo.
 
-Solo la **Online** las lleva. La **Offline** se compila siempre sin ellas (solo hace demo), así que se puede dar a terceros, como el proveedor de la pantalla o una feria.
+Solo la **Online** las lleva. La **Offline** no tiene nada de la Payments API: ni credenciales, ni URLs, ni el puente (`PaymentsBridge` está vacío en `src/offline`), ni el cliente en la web, porque `pnpm build:offline` lo deja fuera del bundle (`__PAYMENTS_S2S__ = false`) y la pantalla siempre simula el pago, aunque se abra con `?mode=s2s`. Así se puede dar a terceros, como el proveedor de la pantalla o una feria.
 
 ```powershell
-pnpm build
+pnpm build:offline
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio1\jbr"
 cd android; .\gradlew.bat assembleOfflineDebug assembleOnlineDebug
 ```
 
-Salen en `android/app/build/outputs/apk/offline/debug/app-offline-debug.apk` (~1,1 MB) y `…/online/debug/app-online-debug.apk` (~0,9 MB). Están firmados con la clave debug. `pnpm build` solo hace falta para la Offline.
-
-La escala de la Offline queda fijada en la build, porque no pasa por Vercel. Para el tótem de 65″ se compila la web con `$env:VITE_MACHINE_SCALE = '0.76'` antes de `pnpm build`.
+Salen en `android/app/build/outputs/apk/offline/debug/app-offline-debug.apk` (~1,1 MB) y `…/online/debug/app-online-debug.apk` (~0,9 MB). Están firmados con la clave debug. `pnpm build:offline` solo hace falta para la Offline: usa siempre ese y no `pnpm build`, que mete el cliente de la Payments API.
 
 La Online apunta a Vercel y no hay que recompilarla para cambiar de modo ni de servicios: eso se decide en Vercel (abajo). Solo para apuntarla a otra web, por ejemplo la pantalla servida desde un equipo de pruebas:
 
