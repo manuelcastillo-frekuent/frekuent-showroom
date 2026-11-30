@@ -36,6 +36,8 @@ showroomClientSecret=…
 
 También valen como `-P` u `ORG_GRADLE_PROJECT_<nombre>`. Cambiar estas URLs o credenciales **sí obliga a recompilar y reinstalar** la APK. Sin ellas, la APK funciona igual en modo demo.
 
+Solo la **Online** las lleva. La **Offline** se compila siempre sin ellas (solo hace demo), así que se puede dar a terceros, como el proveedor de la pantalla o una feria.
+
 ```powershell
 pnpm build
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio1\jbr"
@@ -43,6 +45,8 @@ cd android; .\gradlew.bat assembleOfflineDebug assembleOnlineDebug
 ```
 
 Salen en `android/app/build/outputs/apk/offline/debug/app-offline-debug.apk` (~1,1 MB) y `…/online/debug/app-online-debug.apk` (~0,9 MB). Están firmados con la clave debug. `pnpm build` solo hace falta para la Offline.
+
+La escala de la Offline queda fijada en la build, porque no pasa por Vercel. Para el tótem de 65″ se compila la web con `$env:VITE_MACHINE_SCALE = '0.76'` antes de `pnpm build`.
 
 La Online apunta a Vercel y no hay que recompilarla para cambiar de modo ni de servicios: eso se decide en Vercel (abajo). Solo para apuntarla a otra web, por ejemplo la pantalla servida desde un equipo de pruebas:
 

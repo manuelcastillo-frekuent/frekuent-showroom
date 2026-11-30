@@ -33,10 +33,16 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
-        buildConfigField("String", "AUTH_URL", quoted(secret("showroomAuthUrl")))
-        buildConfigField("String", "PAYMENTS_URL", quoted(secret("showroomPaymentsUrl")))
-        buildConfigField("String", "CLIENT_CODE", quoted(secret("showroomClientCode")))
-        buildConfigField("String", "CLIENT_SECRET", quoted(secret("showroomClientSecret")))
+    }
+
+    // Only the online APK talks to the Payments API. The offline one is demo-only and is
+    // handed to third parties (screen vendors, fairs), so it must not carry the secret.
+    fun com.android.build.api.dsl.ApplicationProductFlavor.paymentsAccess(withCredentials: Boolean) {
+        fun value(name: String) = quoted(if (withCredentials) secret(name) else "")
+        buildConfigField("String", "AUTH_URL", value("showroomAuthUrl"))
+        buildConfigField("String", "PAYMENTS_URL", value("showroomPaymentsUrl"))
+        buildConfigField("String", "CLIENT_CODE", value("showroomClientCode"))
+        buildConfigField("String", "CLIENT_SECRET", value("showroomClientSecret"))
     }
 
     // Two APKs with different ids so both can sit on the same totem and the operator
@@ -50,6 +56,7 @@ android {
             versionNameSuffix = "-offline"
             resValue("string", "app_name", "Showroom Offline")
             buildConfigField("String", "START_URL", "\"https://appassets.androidplatform.net/index.html\"")
+            paymentsAccess(withCredentials = false)
         }
         // Loads the hosted web: a redeploy reaches the totem with no reinstall.
         create("online") {
@@ -58,6 +65,7 @@ android {
             versionNameSuffix = "-online"
             resValue("string", "app_name", "Showroom Online")
             buildConfigField("String", "START_URL", "\"$hostedUrl\"")
+            paymentsAccess(withCredentials = true)
         }
     }
 
