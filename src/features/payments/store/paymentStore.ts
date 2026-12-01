@@ -35,7 +35,8 @@ export const paymentActions = {
     try {
       const paymentId = await gateway.start(request, (event) => dispatch({ type: 'EVENT', event }));
       dispatch({ type: 'STARTED', paymentId });
-    } catch {
+    } catch (error) {
+      console.warn('[showroom] payment could not start, showing Offline', error);
       dispatch({ type: 'START_FAILED' });
     }
   },

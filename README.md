@@ -9,15 +9,17 @@ pnpm install
 pnpm dev          # http://localhost:5180
 ```
 
-| Script                      | Qué hace                                                      |
-| --------------------------- | ------------------------------------------------------------- |
-| `pnpm dev`                  | Servidor de desarrollo en modo demo                           |
-| `pnpm dev:local`            | Pagos `s2s` contra los servicios simulados (`.env.simulator`) |
-| `pnpm dev:services`         | Pagos `s2s` contra la Payments API real (`.env.services`)     |
-| `pnpm build`                | Typecheck + build estática en `dist/`, en modo demo           |
-| `pnpm build:services`       | Igual, contra los endpoints definitivos                       |
-| `pnpm test`                 | Tests (Vitest)                                                |
-| `pnpm lint` / `pnpm format` | ESLint / Prettier                                             |
+| Script                      | Qué hace                                                                              |
+| --------------------------- | ------------------------------------------------------------------------------------- |
+| `pnpm dev`                  | Servidor de desarrollo en modo demo                                                   |
+| `pnpm dev:local`            | Pagos `s2s` contra los servicios simulados (`.env.simulator`)                         |
+| `pnpm dev:services`         | Pagos `s2s` contra los servicios en local de Ángel, por túnel ngrok (`.env.services`) |
+| `pnpm dev:develop`          | Pagos `s2s` contra el entorno de develop (`.env.develop`)                             |
+| `pnpm build`                | Typecheck + build estática en `dist/`, en modo demo                                   |
+| `pnpm build:services`       | Igual, en build (no es producción)                                                    |
+| `pnpm build:develop`        | Igual, contra develop                                                                 |
+| `pnpm test`                 | Tests (Vitest)                                                                        |
+| `pnpm lint` / `pnpm format` | ESLint / Prettier                                                                     |
 
 ## Modos
 
@@ -37,13 +39,16 @@ pnpm dev:local                     # terminal 2 → http://localhost:5180
 
 La configuración va por modos de Vite. Los `.env` **no se suben a git**: cada uno crea los suyos en la raíz con las variables de abajo.
 
-| Archivo          | Modo        | Para qué                                                                            |
-| ---------------- | ----------- | ----------------------------------------------------------------------------------- |
-| _(ninguno)_      | por defecto | Demo: pagos simulados en el navegador. Es lo que sale con `pnpm dev` y `pnpm build` |
-| `.env.simulator` | `simulator` | Local: `s2s` contra [`../showroom-bff`](../showroom-bff) en `localhost:8787`        |
-| `.env.services`  | `services`  | Payments API real (hoy, el entorno de pruebas por túnel ngrok)                      |
+| Archivo          | Modo        | Para qué                                                                                          |
+| ---------------- | ----------- | ------------------------------------------------------------------------------------------------- |
+| _(ninguno)_      | por defecto | Demo: pagos simulados en el navegador. Es lo que sale con `pnpm dev` y `pnpm build`               |
+| `.env.simulator` | `simulator` | Local: `s2s` contra [`../showroom-bff`](../showroom-bff) en `localhost:8787`                      |
+| `.env.services`  | `services`  | Servicios reales levantados en local en el equipo de Ángel, por túnel ngrok. **No es producción** |
+| `.env.develop`   | `develop`   | Servicios desplegados en develop (`dev.frekuent.com`)                                             |
 
 Variables: `VITE_PAYMENT_MODE` (`demo` | `s2s`), `VITE_AUTH_URL`, `VITE_PAYMENTS_URL`, `VITE_DEVICE_SERIAL`, `VITE_POLL_MS`, `VITE_HTTP_VIA` y `VITE_MACHINE_SCALE` (`1` o `0.76`); detalle en [docs/s2s-protocol.md](docs/s2s-protocol.md#configuración). Los parámetros `?mode=` y `?scale=` del kiosco tienen prioridad sobre el archivo.
+
+**Proxy de desarrollo**: con `SHOWROOM_DEV_PROXY=1` en el `.env.<modo>`, `pnpm dev:*` reenvía `VITE_AUTH_URL` y `VITE_PAYMENTS_URL` desde su propio origen, para servicios sin CORS como la Payments API de develop. Solo en el navegador del PC: la APK necesita las URLs completas.
 
 **Credenciales**: nunca en un `.env` normal ni en Vercel, porque todo lo `VITE_*` acaba en el JavaScript público. En la APK van en `android/local.properties`; para `pnpm dev:*` en tu equipo, `SHOWROOM_DEV_CLIENT_CODE` y `SHOWROOM_DEV_CLIENT_SECRET` en `.env.<modo>.local` (solo el servidor de desarrollo las usa; una build no las incluye).
 

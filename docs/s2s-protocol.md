@@ -6,19 +6,19 @@ Código: [`src/features/payments/api/s2s/`](../src/features/payments/api/s2s/) (
 
 ## Con quién habla la pantalla
 
-| Servicio     | Para qué                                                | Pruebas (túnel ngrok)                                              |
+| Servicio     | Para qué                                                | Local de Ángel (túnel ngrok)                                       |
 | ------------ | ------------------------------------------------------- | ------------------------------------------------------------------ |
 | auth-service | `POST /clients/token` y `/clients/token/refresh`        | `https://neatly-movable-mouse.ngrok-free.dev/auth`                 |
 | Payments API | `create`, `pay`, `status`, `dispense`, `cancel`, `list` | `https://neatly-movable-mouse.ngrok-free.dev/payments/v1/external` |
 
-Producción: URLs pendientes. En el túnel de pruebas, todas las peticiones llevan `ngrok-skip-browser-warning: 1` (la pantalla y la APK la añaden solas si la URL es de ngrok). El túnel solo está abierto mientras se prueba.
+Estas URLs **no son producción**: son los servicios que Ángel levanta en local en su equipo, expuestos con ngrok. **Develop** (`pnpm dev:develop`, `.env.develop`): `https://dev.frekuent.com/auth` y `https://dev.frekuent.com/payments/v1/external`; Spot `105640`. Producción: URLs pendientes. En el túnel, todas las peticiones llevan `ngrok-skip-browser-warning: 1` (la pantalla y la APK la añaden solas si la URL es de ngrok). El túnel solo está abierto mientras Ángel tiene sus servicios arrancados.
 
 Sin callback, MQTT ni WebSocket: la pantalla se entera de todo **preguntando** (`GET /{uuid}/status`), detrás de la interfaz `PaymentStatusSource` por si un día cambia el canal.
 
 ## Credenciales y CORS
 
 - **El `client_secret` nunca va en el JavaScript de la web ni en el repositorio.** Vive en la APK (`android/local.properties`, ignorado por git → `BuildConfig`). La APK pide y renueva el token y a la web solo le da el `access_token` por el puente `ShowroomNative.getAccessToken`. El puente solo atiende a la página que abrió la propia APK.
-- **CORS:** la Payments API no lo tiene. En pruebas lo añade el túnel ngrok, así que `fetch` desde la WebView funciona; en producción las peticiones van por la parte nativa (`ShowroomNative.request`, solo hacia la URL de pagos configurada en la APK). `VITE_HTTP_VIA` = `auto` (nativo dentro de la APK, `fetch` fuera) · `native` · `fetch`.
+- **CORS:** la Payments API no lo tiene. Contra el local de Ángel lo añade el túnel ngrok, así que `fetch` desde la WebView funciona; en producción las peticiones van por la parte nativa (`ShowroomNative.request`, solo hacia la URL de pagos configurada en la APK). `VITE_HTTP_VIA` = `auto` (nativo dentro de la APK, `fetch` fuera) · `native` · `fetch`.
 - **Desarrollo local:** con `pnpm dev:*` la página puede pedir el token ella misma con `SHOWROOM_DEV_CLIENT_CODE` / `SHOWROOM_DEV_CLIENT_SECRET` en un `.env.<modo>.local`. `vite.config.ts` solo las inyecta en el servidor de desarrollo: **una build nunca las lleva** (comprobado buscando las credenciales en los bundles).
 - Token cacheado con su caducidad (3600 s) y renovado con menos del 20 % de vida; si el refresh falla, se pide uno nuevo. Un `401·100/101` en pagos renueva **una vez** y repite la llamada.
 
@@ -83,7 +83,7 @@ Estados: `pending` 100 · `in_progress` 110 · `authorized` 120 · `completed` 2
 
 ## Configuración
 
-| Variable (`.env.<modo>` o Vercel) | Ejemplo (pruebas)                                                    |
+| Variable (`.env.<modo>` o Vercel) | Ejemplo (local de Ángel)                                             |
 | --------------------------------- | -------------------------------------------------------------------- |
 | `VITE_PAYMENT_MODE`               | `s2s`                                                                |
 | `VITE_AUTH_URL`                   | `https://neatly-movable-mouse.ngrok-free.dev/auth` (solo `pnpm dev`) |
@@ -97,6 +97,8 @@ En la APK (`android/local.properties`): `showroomAuthUrl`, `showroomPaymentsUrl`
 ## Pendiente
 
 - URLs de producción de auth y pagos, y `DEVICE_SERIAL` del Spot definitivo de la pared.
+- Develop: el API client del showroom no tiene permiso para `/cancel` (`403·200 scope_insufficient`). Sin él, un cobro abierto en el Spot no se puede liberar y la siguiente venta sale «Offline».
+- Develop: la Payments API no tiene CORS (auth sí). En el navegador del PC, `SHOWROOM_DEV_PROXY=1` hace que `pnpm dev` reenvíe auth y pagos; en la APK no hace falta.
 - CORS en producción: hasta que la API lo active, en la APK las peticiones van por la parte nativa.
 - Precios reales de los productos de la demo.
-- Pruebas de aceptación del brief (§12) contra el entorno de pruebas con el Spot real: **no hechas**; todo está probado contra el simulador.
+- Pruebas de aceptación del brief (§12) contra un entorno real (develop o producción) con el Spot real: **no hechas**; todo está probado contra el simulador.

@@ -56,6 +56,8 @@ export function createPaymentsApi(options: PaymentsApiOptions): PaymentsApi {
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+    // Inside the APK these calls go through the native bridge, invisible to the Network tab.
+    console.info(`[showroom] ${method} ${base}${path} → ${reply.status}`, reply.body ?? '');
     if (reply.status >= 200 && reply.status < 300) return reply.body;
     const error = toApiError(reply.status, reply.body);
     // An expired or rejected token is renewed once, and the call repeated.
