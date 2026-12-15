@@ -6,6 +6,7 @@ import android.util.Log;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -16,7 +17,9 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Supplier;
@@ -41,17 +44,55 @@ final class ShowroomNative {
     private final Handler main;
     private final Supplier<String> allowedPage;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final List<Env> environments = parseEnvironments(BuildConfig.PAYMENTS_ENVIRONMENTS);
 
-    // Token cache, touched only from the io thread.
-    private String accessToken;
-    private String refreshToken;
-    private long issuedAt;
-    private long expiresAt;
+    /** One Payments API environment built into the APK, with its own token cache (io thread only). */
+    private static final class Env {
+        final String name;
+        final String authUrl;
+        final String paymentsUrl;
+        final String clientCode;
+        final String clientSecret;
+        String accessToken;
+        String refreshToken;
+        long issuedAt;
+        long expiresAt;
+
+        Env(JSONObject json) {
+            name = json.optString("name");
+            authUrl = json.optString("authUrl").replaceAll("/$", "");
+            paymentsUrl = json.optString("paymentsUrl").replaceAll("/$", "");
+            clientCode = json.optString("clientCode");
+            clientSecret = json.optString("clientSecret");
+        }
+
+        boolean serves(String url) {
+            return !paymentsUrl.isEmpty() && url != null && (url.equals(paymentsUrl)
+                    || url.startsWith(paymentsUrl + "/") || url.startsWith(paymentsUrl + "?"));
+        }
+    }
 
     ShowroomNative(WebView webView, Handler main, Supplier<String> allowedPage) {
         this.webView = webView;
         this.main = main;
         this.allowedPage = allowedPage;
+    }
+
+    private static List<Env> parseEnvironments(String json) {
+        List<Env> list = new ArrayList<>();
+        try {
+            JSONArray array = new JSONArray(json);
+            for (int i = 0; i < array.length(); i++) list.add(new Env(array.getJSONObject(i)));
+        } catch (JSONException e) {
+            Log.e(TAG, "Bad PAYMENTS_ENVIRONMENTS", e);
+        }
+        return list;
+    }
+
+    /** The environment whose payments URL covers {@code url}; any other destination is refused. */
+    private Env environmentFor(String url) throws IOException {
+        for (Env env : environments) if (env.serves(url)) return env;
+        throw new IOException("url_not_allowed");
     }
 
     @JavascriptInterface
@@ -69,8 +110,9 @@ final class ShowroomNative {
                     String result;
                     switch (method) {
                         case "getAccessToken":
+                            Env env = environmentFor(args.optString("paymentsUrl", null));
                             result = new JSONObject()
-                                    .put("access_token", token(args.optBoolean("forceRefresh")))
+                                    .put("access_token", token(env, args.optBoolean("forceRefresh")))
                                     .toString();
                             break;
                         case "request":
@@ -101,41 +143,41 @@ final class ShowroomNative {
     // ---- Token -------------------------------------------------------------------------
 
     /** Cached token, renewed with less than 20 % of its life left (refresh first, then new). */
-    private String token(boolean forceRefresh) throws IOException, JSONException {
-        if (BuildConfig.CLIENT_SECRET.isEmpty() || BuildConfig.AUTH_URL.isEmpty())
-            throw new IOException("credentials_not_configured");
+    private String token(Env env, boolean forceRefresh) throws IOException, JSONException {
+        if (env.clientSecret.isEmpty() || env.authUrl.isEmpty())
+            throw new IOException("credentials_not_configured: " + env.name);
         long now = System.currentTimeMillis();
-        if (!forceRefresh && accessToken != null
-                && now < expiresAt - (long) ((expiresAt - issuedAt) * 0.2)) {
-            return accessToken;
+        if (!forceRefresh && env.accessToken != null
+                && now < env.expiresAt - (long) ((env.expiresAt - env.issuedAt) * 0.2)) {
+            return env.accessToken;
         }
-        if (refreshToken != null) {
+        if (env.refreshToken != null) {
             try {
                 JSONObject body = new JSONObject()
-                        .put("refresh_token", refreshToken)
-                        .put("client_code", BuildConfig.CLIENT_CODE)
-                        .put("client_secret", BuildConfig.CLIENT_SECRET);
-                return store(postAuth("/clients/token/refresh", body));
+                        .put("refresh_token", env.refreshToken)
+                        .put("client_code", env.clientCode)
+                        .put("client_secret", env.clientSecret);
+                return store(env, postAuth(env, "/clients/token/refresh", body));
             } catch (IOException | JSONException refreshFailed) {
                 Log.i(TAG, "Token refresh failed, asking for a new one");
             }
         }
         JSONObject body = new JSONObject()
-                .put("client_code", BuildConfig.CLIENT_CODE)
-                .put("client_secret", BuildConfig.CLIENT_SECRET);
-        return store(postAuth("/clients/token", body));
+                .put("client_code", env.clientCode)
+                .put("client_secret", env.clientSecret);
+        return store(env, postAuth(env, "/clients/token", body));
     }
 
-    private String store(JSONObject token) throws JSONException {
-        accessToken = token.getString("access_token");
-        refreshToken = token.optString("refresh_token", null);
-        issuedAt = System.currentTimeMillis();
-        expiresAt = issuedAt + token.getLong("expires_in") * 1000L;
-        return accessToken;
+    private static String store(Env env, JSONObject token) throws JSONException {
+        env.accessToken = token.getString("access_token");
+        env.refreshToken = token.optString("refresh_token", null);
+        env.issuedAt = System.currentTimeMillis();
+        env.expiresAt = env.issuedAt + token.getLong("expires_in") * 1000L;
+        return env.accessToken;
     }
 
-    private JSONObject postAuth(String path, JSONObject body) throws IOException, JSONException {
-        String url = BuildConfig.AUTH_URL.replaceAll("/$", "") + path;
+    private JSONObject postAuth(Env env, String path, JSONObject body) throws IOException, JSONException {
+        String url = env.authUrl + path;
         Reply reply = send("POST", url, new JSONObject().put("content-type", "application/json"),
                 body.toString());
         if (reply.status != 200) throw new IOException("auth " + reply.status);
@@ -147,9 +189,7 @@ final class ShowroomNative {
     /** A Payments API request from the page; any other destination is refused. */
     private String request(JSONObject args) throws IOException, JSONException {
         String url = args.getString("url");
-        String base = BuildConfig.PAYMENTS_URL.replaceAll("/$", "");
-        if (base.isEmpty() || !(url.equals(base) || url.startsWith(base + "/") || url.startsWith(base + "?")))
-            throw new IOException("url_not_allowed");
+        environmentFor(url);
         Reply reply = send(args.getString("method"), url, args.optJSONObject("headers"),
                 args.has("body") && !args.isNull("body") ? args.getString("body") : null);
         return new JSONObject().put("status", reply.status).put("body", reply.body).toString();

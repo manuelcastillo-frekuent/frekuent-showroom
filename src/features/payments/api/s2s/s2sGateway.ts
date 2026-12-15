@@ -136,9 +136,13 @@ export class S2sGateway implements PaymentGateway {
     this.store.save({ uuid, phase: 'reported' });
     // Bookkeeping only: the visitor has already finished. /create waits for it,
     // so the next charge never meets this one still open on the Spot.
+    console.info(`[showroom] charge ${uuid} dispensed: polling until completed/refunded`);
     this.settling = this.settling
       .then(() =>
-        this.source.waitFor(uuid, ['completed', 'refunded'], { maxMs: this.settleWaitMs }),
+        this.source.waitFor(uuid, ['completed', 'refunded'], {
+          maxMs: this.settleWaitMs,
+          onStatus: (status) => console.info(`[showroom] charge ${uuid} settling: ${status}`),
+        }),
       )
       .then((final) => console.info(`[showroom] charge ${uuid} settled as ${final ?? 'unknown'}`))
       .catch(() => undefined)
@@ -160,6 +164,7 @@ export class S2sGateway implements PaymentGateway {
     if (charge.done) return;
 
     if (status === 'authorized') {
+      console.info(`[showroom] charge ${uuid} authorized: dispense`);
       this.store.save({ uuid, phase: 'dispensing' });
       charge.done = true;
       this.charges.delete(uuid);
@@ -264,6 +269,9 @@ export class S2sGateway implements PaymentGateway {
     for (let attempt = 0; ; attempt++) {
       try {
         await this.api.dispense(uuid, success);
+        console.info(
+          `[showroom] /dispense ${success ? 'success' : 'failure'} accepted for ${uuid}`,
+        );
         return;
       } catch (error) {
         if (error instanceof ApiError) {

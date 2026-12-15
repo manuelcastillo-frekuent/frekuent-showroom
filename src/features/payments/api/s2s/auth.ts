@@ -12,13 +12,15 @@ export interface TokenProvider {
 /**
  * Production path: the APK holds the client credentials and hands the web only
  * the access token (MainActivity `getAccessToken`), renewing it on its side.
+ * The APK may hold several environments: `paymentsUrl` tells it which one.
  */
-export const nativeTokenProvider = (): TokenProvider => {
+export const nativeTokenProvider = (paymentsUrl: string): TokenProvider => {
   let forceRefresh = false;
   return {
     async getToken() {
       const { access_token } = await callNative<{ access_token: string }>('getAccessToken', {
         forceRefresh,
+        paymentsUrl,
       });
       forceRefresh = false;
       return access_token;

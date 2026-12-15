@@ -22,6 +22,27 @@ fun secret(name: String): String =
     ((findProperty(name) as String?) ?: localProps.getProperty(name) ?: "").trim()
 fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
+// Every Payments API environment the online APK may serve, as `showroomEnv.<name>.authUrl`,
+// `.paymentsUrl`, `.clientCode` and `.clientSecret`. The web picks one by the payments URL
+// it was built with (Vercel's VITE_PAYMENTS_URL), so switching environments needs no
+// reinstall, while a URL the APK was not built with is still refused.
+// The single `showroomAuthUrl`/`showroomPaymentsUrl`/… keys still work as one environment.
+val envFields = listOf("authUrl", "paymentsUrl", "clientCode", "clientSecret")
+fun paymentsEnvironments(): String {
+    val named = localProps.stringPropertyNames()
+        .mapNotNull { Regex("""^showroomEnv\.([^.]+)\.""").find(it)?.groupValues?.get(1) }
+        .toSortedSet()
+        .map { name -> listOf("name" to name) + envFields.map { it to secret("showroomEnv.$name.$it") } }
+    val legacy = listOf("name" to "default") + envFields.map {
+        it to secret("showroom" + it.replaceFirstChar(Char::uppercase))
+    }
+    val all = named + listOf(legacy).filter { env -> env.any { it.first == "paymentsUrl" && it.second.isNotEmpty() } }
+    fun json(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+    return all.joinToString(",", "[", "]") { env ->
+        env.joinToString(",", "{", "}") { (k, v) -> json(k) + ":" + json(v) }
+    }
+}
+
 android {
     namespace = "com.frekuent.showroom"
     compileSdk = 37
@@ -39,10 +60,7 @@ android {
     // live in src/online). The offline one is demo-only and is handed to third parties
     // (screen vendors, fairs), so it carries no bridge, credentials or endpoints.
     fun com.android.build.api.dsl.ApplicationProductFlavor.paymentsAccess() {
-        buildConfigField("String", "AUTH_URL", quoted(secret("showroomAuthUrl")))
-        buildConfigField("String", "PAYMENTS_URL", quoted(secret("showroomPaymentsUrl")))
-        buildConfigField("String", "CLIENT_CODE", quoted(secret("showroomClientCode")))
-        buildConfigField("String", "CLIENT_SECRET", quoted(secret("showroomClientSecret")))
+        buildConfigField("String", "PAYMENTS_ENVIRONMENTS", quoted(paymentsEnvironments()))
     }
 
     // Two APKs with different ids so both can sit on the same totem and the operator

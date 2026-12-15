@@ -92,7 +92,7 @@ Estados: `pending` 100 · `in_progress` 110 · `authorized` 120 · `completed` 2
 | `VITE_POLL_MS`                    | `2000` (el brief propone 1000)                                       |
 | `VITE_HTTP_VIA`                   | `auto`                                                               |
 
-En la APK (`android/local.properties`): `showroomAuthUrl`, `showroomPaymentsUrl`, `showroomClientCode`, `showroomClientSecret`. La `VITE_PAYMENTS_URL` de la web y `showroomPaymentsUrl` de la APK tienen que coincidir: la APK rechaza peticiones a cualquier otra dirección.
+En la APK (`android/local.properties`): uno o varios entornos `showroomEnv.<nombre>.authUrl`, `.paymentsUrl`, `.clientCode` y `.clientSecret`. La `VITE_PAYMENTS_URL` de la web elige el entorno: tiene que ser la `paymentsUrl` de alguno, o la APK rechaza las peticiones (`url_not_allowed`). Detalle en [`android/README.md`](../android/README.md).
 
 ## Pendiente
 

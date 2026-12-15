@@ -22,19 +22,22 @@ Hace falta el JDK que trae Android Studio (no hay Java en el PATH) y `local.prop
 El `client_secret` del showroom **no puede ir en la web** (todo lo que carga la WebView es público), así que la APK Online lo guarda y hace de intermediaria con el puente `ShowroomNative` ([`ShowroomNative.java`](app/src/online/java/com/frekuent/showroom/ShowroomNative.java)):
 
 - `getAccessToken`: pide y renueva el token al auth-service y a la web solo le da el `access_token`.
-- `request`: hace la petición HTTP desde Android, donde no hay CORS (la Payments API no lo tiene). Solo acepta la URL de pagos configurada.
+- `request`: hace la petición HTTP desde Android, donde no hay CORS (la Payments API no lo tiene). Solo acepta las URLs de pagos de sus entornos.
 - Solo atiende a la página que abrió la propia APK.
 
-Se configura en `android/local.properties` (ignorado por git; nunca se sube):
+La APK lleva **varios entornos** y **la web elige cuál** con su `VITE_PAYMENTS_URL`: manda esa URL al pedir el token, y la APK usa el auth y las credenciales del entorno que la tenga. Así se pasa de develop a producción **solo cambiando Vercel**, sin reinstalar; una URL que la APK no lleve se rechaza (`url_not_allowed`). Cada entorno tiene su propio token.
+
+Se configuran en `android/local.properties` (ignorado por git; nunca se sube), uno por nombre:
 
 ```properties
-showroomAuthUrl=https://neatly-movable-mouse.ngrok-free.dev/auth
-showroomPaymentsUrl=https://neatly-movable-mouse.ngrok-free.dev/payments/v1/external
-showroomClientCode=…
-showroomClientSecret=…
+showroomEnv.develop.authUrl=https://dev.frekuent.com/auth
+showroomEnv.develop.paymentsUrl=https://dev.frekuent.com/payments/v1/external
+showroomEnv.develop.clientCode=…
+showroomEnv.develop.clientSecret=…
+# showroomEnv.angel.… (local de Ángel por ngrok), showroomEnv.production.… cuando haya URLs
 ```
 
-También valen como `-P` u `ORG_GRADLE_PROJECT_<nombre>`. Cambiar estas URLs o credenciales **sí obliga a recompilar y reinstalar** la APK. Sin ellas, la APK funciona igual en modo demo.
+Añadir un entorno o cambiar sus URLs o credenciales **sí obliga a recompilar y reinstalar** la APK; elegir entre los que ya lleva, no. Las claves antiguas `showroomAuthUrl`/`showroomPaymentsUrl`/`showroomClientCode`/`showroomClientSecret` siguen valiendo como un entorno más. Sin ningún entorno, la APK funciona igual en modo demo.
 
 Solo la **Online** las lleva. La **Offline** no tiene nada de la Payments API: ni credenciales, ni URLs, ni el puente (`PaymentsBridge` está vacío en `src/offline`), ni el cliente en la web, porque `pnpm build:offline` lo deja fuera del bundle (`__PAYMENTS_S2S__ = false`) y la pantalla siempre simula el pago, aunque se abra con `?mode=s2s`. Así se puede dar a terceros, como el proveedor de la pantalla o una feria.
 
@@ -61,13 +64,13 @@ Proyecto `frekuent-showroom`. **Vercel compila la web desde el código** (`verce
 
 Variables (_Settings → Environment Variables_, o `npx vercel env add`), por entorno _Production_ / _Preview_:
 
-| Variable             | Valor                                                   |
-| -------------------- | ------------------------------------------------------- |
-| `VITE_PAYMENT_MODE`  | `demo` (si no se define) o `s2s`                        |
-| `VITE_PAYMENTS_URL`  | Payments API; igual que `showroomPaymentsUrl` de la APK |
-| `VITE_DEVICE_SERIAL` | Serie del Spot Pro de la pared                          |
-| `VITE_POLL_MS`       | Intervalo de polling (ms)                               |
-| `VITE_MACHINE_SCALE` | `1` (86″) o `0.76` (65″)                                |
+| Variable             | Valor                                                                         |
+| -------------------- | ----------------------------------------------------------------------------- |
+| `VITE_PAYMENT_MODE`  | `demo` (si no se define) o `s2s`                                              |
+| `VITE_PAYMENTS_URL`  | Payments API; elige el entorno de la APK (`showroomEnv.<nombre>.paymentsUrl`) |
+| `VITE_DEVICE_SERIAL` | Serie del Spot Pro de la pared                                                |
+| `VITE_POLL_MS`       | Intervalo de polling (ms)                                                     |
+| `VITE_MACHINE_SCALE` | `1` (86″) o `0.76` (65″)                                                      |
 
 **Nunca** pongas credenciales en Vercel: las variables `VITE_*` acaban en el JavaScript público.
 

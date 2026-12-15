@@ -20,7 +20,7 @@ export function createRealGateway(): S2sGateway | null {
   const native = isNativeAvailable();
   const useNative = config.httpVia === 'native' || (config.httpVia === 'auto' && native);
   let tokens: TokenProvider | null = null;
-  if (native) tokens = nativeTokenProvider();
+  if (native) tokens = nativeTokenProvider(config.paymentsUrl);
   else if (devClientCredentials)
     tokens = clientCredentialsTokenProvider({
       transport: fetchTransport(),
