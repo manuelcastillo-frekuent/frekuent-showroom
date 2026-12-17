@@ -15,9 +15,11 @@ pnpm dev          # http://localhost:5180
 | `pnpm dev:local`            | Pagos `s2s` contra los servicios simulados (`.env.simulator`)                         |
 | `pnpm dev:services`         | Pagos `s2s` contra los servicios en local de Ángel, por túnel ngrok (`.env.services`) |
 | `pnpm dev:develop`          | Pagos `s2s` contra el entorno de develop (`.env.develop`)                             |
+| `pnpm dev:prod`             | Pagos `s2s` contra producción (`.env.prod`)                                           |
 | `pnpm build`                | Typecheck + build estática en `dist/`, en modo demo                                   |
 | `pnpm build:services`       | Igual, en build (no es producción)                                                    |
 | `pnpm build:develop`        | Igual, contra develop                                                                 |
+| `pnpm build:prod`           | Igual, contra producción                                                              |
 | `pnpm test`                 | Tests (Vitest)                                                                        |
 | `pnpm lint` / `pnpm format` | ESLint / Prettier                                                                     |
 
@@ -45,6 +47,7 @@ La configuración va por modos de Vite. Los `.env` **no se suben a git**: cada u
 | `.env.simulator` | `simulator` | Local: `s2s` contra [`../showroom-bff`](../showroom-bff) en `localhost:8787`                      |
 | `.env.services`  | `services`  | Servicios reales levantados en local en el equipo de Ángel, por túnel ngrok. **No es producción** |
 | `.env.develop`   | `develop`   | Servicios desplegados en develop (`dev.frekuent.com`)                                             |
+| `.env.prod`      | `prod`      | Producción (`frekuent.io`). No se llama `production` para que `pnpm build` no lo coja solo        |
 
 Variables: `VITE_PAYMENT_MODE` (`demo` | `s2s`), `VITE_AUTH_URL`, `VITE_PAYMENTS_URL`, `VITE_DEVICE_SERIAL`, `VITE_POLL_MS`, `VITE_HTTP_VIA` y `VITE_MACHINE_SCALE` (`1` o `0.76`); detalle en [docs/s2s-protocol.md](docs/s2s-protocol.md#configuración). Los parámetros `?mode=` y `?scale=` del kiosco tienen prioridad sobre el archivo.
 
