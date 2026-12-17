@@ -11,16 +11,16 @@ Código: [`src/features/payments/api/s2s/`](../src/features/payments/api/s2s/) (
 | auth-service | `POST /clients/token` y `/clients/token/refresh`        | `https://neatly-movable-mouse.ngrok-free.dev/auth`                 |
 | Payments API | `create`, `pay`, `status`, `dispense`, `cancel`, `list` | `https://neatly-movable-mouse.ngrok-free.dev/payments/v1/external` |
 
-Estas URLs **no son producción**: son los servicios que Ángel levanta en local en su equipo, expuestos con ngrok. **Develop** (`pnpm dev:develop`, `.env.develop`): `https://dev.frekuent.com/auth` y `https://dev.frekuent.com/payments/v1/external`; Spot `105640`. Producción: URLs pendientes. En el túnel, todas las peticiones llevan `ngrok-skip-browser-warning: 1` (la pantalla y la APK la añaden solas si la URL es de ngrok). El túnel solo está abierto mientras Ángel tiene sus servicios arrancados.
+Estas URLs **no son producción**: son los servicios que Ángel levanta en local en su equipo, expuestos con ngrok. **Develop** (`pnpm dev:develop`, `.env.develop`): `https://dev.frekuent.com/auth` y `https://dev.frekuent.com/payments/v1/external`; Spot `105640`. **Producción** (Vercel): `https://frekuent.io/auth` y `https://frekuent.io/payments/v1/external`; Spot `94301`. En el túnel, todas las peticiones llevan `ngrok-skip-browser-warning: 1` (la pantalla y la APK la añaden solas si la URL es de ngrok). El túnel solo está abierto mientras Ángel tiene sus servicios arrancados.
 
 Sin callback, MQTT ni WebSocket: la pantalla se entera de todo **preguntando** (`GET /{uuid}/status`), detrás de la interfaz `PaymentStatusSource` por si un día cambia el canal.
 
 ## Credenciales y CORS
 
-- **El `client_secret` nunca va en el JavaScript de la web ni en el repositorio.** Vive en la APK (`android/local.properties`, ignorado por git → `BuildConfig`). La APK pide y renueva el token y a la web solo le da el `access_token` por el puente `ShowroomNative.getAccessToken`. El puente solo atiende a la página que abrió la propia APK.
-- **CORS:** la Payments API no lo tiene. Contra el local de Ángel lo añade el túnel ngrok, así que `fetch` desde la WebView funciona; en producción las peticiones van por la parte nativa (`ShowroomNative.request`, solo hacia la URL de pagos configurada en la APK). `VITE_HTTP_VIA` = `auto` (nativo dentro de la APK, `fetch` fuera) · `native` · `fetch`.
+- **El `client_secret` nunca va en el JavaScript de la web ni en el repositorio.** Vive en Vercel como variable de servidor (`SHOWROOM_CLIENT_SECRET`, _Sensitive_). La función [`api/token.ts`](../api/token.ts) pide el token al auth-service de `VITE_AUTH_URL` y lo devuelve con la `payments_url` (`VITE_PAYMENTS_URL`), solo si la petición trae `Authorization: Bearer <SHOWROOM_TOTEM_KEY>`. Esa clave la lleva la APK (`android/local.properties` → `BuildConfig`), que cachea el token y a la web solo le da el `access_token` por el puente `ShowroomNative.getAccessToken`. El puente solo atiende a la página que abrió la propia APK.
+- **CORS:** la Payments API no lo tiene. Contra el local de Ángel lo añade el túnel ngrok, así que `fetch` desde la WebView funciona; en producción las peticiones van por la parte nativa (`ShowroomNative.request`, solo hacia la `payments_url` que devolvió `/api/token`). `VITE_HTTP_VIA` = `auto` (nativo dentro de la APK, `fetch` fuera) · `native` · `fetch`.
 - **Desarrollo local:** con `pnpm dev:*` la página puede pedir el token ella misma con `SHOWROOM_DEV_CLIENT_CODE` / `SHOWROOM_DEV_CLIENT_SECRET` en un `.env.<modo>.local`. `vite.config.ts` solo las inyecta en el servidor de desarrollo: **una build nunca las lleva** (comprobado buscando las credenciales en los bundles).
-- Token cacheado con su caducidad (3600 s) y renovado con menos del 20 % de vida; si el refresh falla, se pide uno nuevo. Un `401·100/101` en pagos renueva **una vez** y repite la llamada.
+- Token cacheado con su caducidad (3600 s) y renovado con menos del 20 % de vida. La APK pide siempre uno nuevo a `/api/token` (sin refresh token); en desarrollo, la página usa el refresh y, si falla, pide uno nuevo. Un `401·100/101` en pagos renueva **una vez** y repite la llamada.
 
 ## Flujo
 
@@ -92,11 +92,11 @@ Estados: `pending` 100 · `in_progress` 110 · `authorized` 120 · `completed` 2
 | `VITE_POLL_MS`                    | `2000` (el brief propone 1000)                                       |
 | `VITE_HTTP_VIA`                   | `auto`                                                               |
 
-En la APK (`android/local.properties`): uno o varios entornos `showroomEnv.<nombre>.authUrl`, `.paymentsUrl`, `.clientCode` y `.clientSecret`. La `VITE_PAYMENTS_URL` de la web elige el entorno: tiene que ser la `paymentsUrl` de alguno, o la APK rechaza las peticiones (`url_not_allowed`). Detalle en [`android/README.md`](../android/README.md).
+En Vercel, además, las variables de servidor (sin `VITE_`, _Sensitive_) que solo lee `api/token.ts`: `SHOWROOM_CLIENT_CODE`, `SHOWROOM_CLIENT_SECRET` y `SHOWROOM_TOTEM_KEY`. En la APK (`android/local.properties`): `showroomTokenKey`, la misma clave que `SHOWROOM_TOTEM_KEY`. Si la `VITE_PAYMENTS_URL` con la que se compiló la página no es la que devuelve la función, la APK rechaza las peticiones (`url_not_allowed`). Detalle en [`android/README.md`](../android/README.md).
 
 ## Pendiente
 
-- URLs de producción de auth y pagos, y `DEVICE_SERIAL` del Spot definitivo de la pared.
+- `client_code`/`client_secret` del API client de producción, para `SHOWROOM_CLIENT_CODE`/`SHOWROOM_CLIENT_SECRET` en Vercel.
 - Develop: el API client del showroom no tiene permiso para `/cancel` (`403·200 scope_insufficient`). Sin él, un cobro abierto en el Spot no se puede liberar y la siguiente venta sale «Offline».
 - Develop: la Payments API no tiene CORS (auth sí). En el navegador del PC, `SHOWROOM_DEV_PROXY=1` hace que `pnpm dev` reenvíe auth y pagos; en la APK no hace falta.
 - CORS en producción: hasta que la API lo active, en la APK las peticiones van por la parte nativa.

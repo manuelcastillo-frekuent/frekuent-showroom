@@ -1,3 +1,4 @@
+import java.net.URI
 import java.util.Properties
 
 plugins {
@@ -11,9 +12,10 @@ val webDist = rootDir.resolve("../dist")
 val hostedUrl = (findProperty("showroomUrl") as String?)
     ?: "https://frekuent-showroom.vercel.app/"
 
-// Payments API access (brief QIM-488 §4). The client secret must never reach the web's
-// JavaScript nor the repository: it comes from local.properties (git-ignored) or a -P /
-// ORG_GRADLE_PROJECT_ property, and only the native side uses it.
+// Payments API access (brief QIM-488 §4). The client credentials live in Vercel, behind
+// the web's /api/token function; the APK only carries the totem key that function asks for.
+// It comes from local.properties (git-ignored) or a -P / ORG_GRADLE_PROJECT_ property, never
+// from the repository, and only the native side uses it.
 val localProps = Properties()
 rootDir.resolve("local.properties").takeIf { it.exists() }?.inputStream()?.use<java.io.InputStream, Unit> {
     localProps.load(it)
@@ -22,25 +24,9 @@ fun secret(name: String): String =
     ((findProperty(name) as String?) ?: localProps.getProperty(name) ?: "").trim()
 fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
-// Every Payments API environment the online APK may serve, as `showroomEnv.<name>.authUrl`,
-// `.paymentsUrl`, `.clientCode` and `.clientSecret`. The web picks one by the payments URL
-// it was built with (Vercel's VITE_PAYMENTS_URL), so switching environments needs no
-// reinstall, while a URL the APK was not built with is still refused.
-// The single `showroomAuthUrl`/`showroomPaymentsUrl`/… keys still work as one environment.
-val envFields = listOf("authUrl", "paymentsUrl", "clientCode", "clientSecret")
-fun paymentsEnvironments(): String {
-    val named = localProps.stringPropertyNames()
-        .mapNotNull { Regex("""^showroomEnv\.([^.]+)\.""").find(it)?.groupValues?.get(1) }
-        .toSortedSet()
-        .map { name -> listOf("name" to name) + envFields.map { it to secret("showroomEnv.$name.$it") } }
-    val legacy = listOf("name" to "default") + envFields.map {
-        it to secret("showroom" + it.replaceFirstChar(Char::uppercase))
-    }
-    val all = named + listOf(legacy).filter { env -> env.any { it.first == "paymentsUrl" && it.second.isNotEmpty() } }
-    fun json(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
-    return all.joinToString(",", "[", "]") { env ->
-        env.joinToString(",", "{", "}") { (k, v) -> json(k) + ":" + json(v) }
-    }
+// The token function sits next to the hosted web unless `showroomTokenUrl` says otherwise.
+val tokenUrl = secret("showroomTokenUrl").ifEmpty {
+    URI(hostedUrl).resolve("/api/token").toString()
 }
 
 android {
@@ -60,7 +46,8 @@ android {
     // live in src/online). The offline one is demo-only and is handed to third parties
     // (screen vendors, fairs), so it carries no bridge, credentials or endpoints.
     fun com.android.build.api.dsl.ApplicationProductFlavor.paymentsAccess() {
-        buildConfigField("String", "PAYMENTS_ENVIRONMENTS", quoted(paymentsEnvironments()))
+        buildConfigField("String", "TOKEN_URL", quoted(tokenUrl))
+        buildConfigField("String", "TOKEN_KEY", quoted(secret("showroomTokenKey")))
     }
 
     // Two APKs with different ids so both can sit on the same totem and the operator

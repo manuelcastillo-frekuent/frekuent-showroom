@@ -17,27 +17,26 @@ La web empaquetada se sirve desde `https://appassets.androidplatform.net` y no d
 
 Hace falta el JDK que trae Android Studio (no hay Java en el PATH) y `local.properties` con `sdk.dir` (no se versiona).
 
-### Payments API: credenciales en la APK
+### Payments API: credenciales en Vercel
 
-El `client_secret` del showroom **no puede ir en la web** (todo lo que carga la WebView es público), así que la APK Online lo guarda y hace de intermediaria con el puente `ShowroomNative` ([`ShowroomNative.java`](app/src/online/java/com/frekuent/showroom/ShowroomNative.java)):
+El `client_secret` del showroom **no puede ir en la web** (todo lo que carga la WebView es público). Vive en Vercel como variable de servidor y solo lo lee la función [`api/token.ts`](../api/token.ts), que pide el token al auth-service y lo devuelve junto con la URL de pagos. Como la URL de la función es pública, solo responde a quien traiga la **clave del tótem**, que es lo único secreto que lleva la APK Online.
 
-- `getAccessToken`: pide y renueva el token al auth-service y a la web solo le da el `access_token`.
-- `request`: hace la petición HTTP desde Android, donde no hay CORS (la Payments API no lo tiene). Solo acepta las URLs de pagos de sus entornos.
+La APK hace de intermediaria con el puente `ShowroomNative` ([`ShowroomNative.java`](app/src/online/java/com/frekuent/showroom/ShowroomNative.java)):
+
+- `getAccessToken`: pide el token a `/api/token` con `Authorization: Bearer <clave>`, lo cachea y a la web solo le da el `access_token`.
+- `request`: hace la petición HTTP desde Android, donde no hay CORS (la Payments API no lo tiene). Solo acepta la `payments_url` que devolvió la función.
 - Solo atiende a la página que abrió la propia APK.
 
-La APK lleva **varios entornos** y **la web elige cuál** con su `VITE_PAYMENTS_URL`: manda esa URL al pedir el token, y la APK usa el auth y las credenciales del entorno que la tenga. Así se pasa de develop a producción **solo cambiando Vercel**, sin reinstalar; una URL que la APK no lleve se rechaza (`url_not_allowed`). Cada entorno tiene su propio token.
+**Cambiar credenciales o entorno es solo cosa de Vercel**, sin recompilar ni reinstalar: se cambian las variables (abajo) y se redespliega. La APK pide un token nuevo al caducar el que tiene o al reabrirse.
 
-Se configuran en `android/local.properties` (ignorado por git; nunca se sube), uno por nombre:
+En `android/local.properties` (ignorado por git; nunca se sube) solo va la clave:
 
 ```properties
-showroomEnv.develop.authUrl=https://dev.frekuent.com/auth
-showroomEnv.develop.paymentsUrl=https://dev.frekuent.com/payments/v1/external
-showroomEnv.develop.clientCode=…
-showroomEnv.develop.clientSecret=…
-# showroomEnv.angel.… (local de Ángel por ngrok), showroomEnv.production.… cuando haya URLs
+showroomTokenKey=…            # la misma que SHOWROOM_TOTEM_KEY en Vercel
+# showroomTokenUrl=https://…/api/token   # opcional; por defecto, /api/token junto a la web
 ```
 
-Añadir un entorno o cambiar sus URLs o credenciales **sí obliga a recompilar y reinstalar** la APK; elegir entre los que ya lleva, no. Las claves antiguas `showroomAuthUrl`/`showroomPaymentsUrl`/`showroomClientCode`/`showroomClientSecret` siguen valiendo como un entorno más. Sin ningún entorno, la APK funciona igual en modo demo.
+Cambiar la clave **sí obliga a recompilar y reinstalar** la APK (y a cambiarla en Vercel a la vez). Sin clave, la APK funciona igual en modo demo.
 
 Solo la **Online** las lleva. La **Offline** no tiene nada de la Payments API: ni credenciales, ni URLs, ni el puente (`PaymentsBridge` está vacío en `src/offline`), ni el cliente en la web, porque `pnpm build:offline` lo deja fuera del bundle (`__PAYMENTS_S2S__ = false`) y la pantalla siempre simula el pago, aunque se abra con `?mode=s2s`. Así se puede dar a terceros, como el proveedor de la pantalla o una feria.
 
@@ -64,15 +63,24 @@ Proyecto `frekuent-showroom`. **Vercel compila la web desde el código** (`verce
 
 Variables (_Settings → Environment Variables_, o `npx vercel env add`), por entorno _Production_ / _Preview_:
 
-| Variable             | Valor                                                                         |
-| -------------------- | ----------------------------------------------------------------------------- |
-| `VITE_PAYMENT_MODE`  | `demo` (si no se define) o `s2s`                                              |
-| `VITE_PAYMENTS_URL`  | Payments API; elige el entorno de la APK (`showroomEnv.<nombre>.paymentsUrl`) |
-| `VITE_DEVICE_SERIAL` | Serie del Spot Pro de la pared                                                |
-| `VITE_POLL_MS`       | Intervalo de polling (ms)                                                     |
-| `VITE_MACHINE_SCALE` | `1` (86″) o `0.76` (65″)                                                      |
+| Variable             | Valor                                                  |
+| -------------------- | ------------------------------------------------------ |
+| `VITE_PAYMENT_MODE`  | `demo` (si no se define) o `s2s`                       |
+| `VITE_PAYMENTS_URL`  | Payments API                                           |
+| `VITE_AUTH_URL`      | auth-service del mismo entorno (lo usa `api/token.ts`) |
+| `VITE_DEVICE_SERIAL` | Serie del Spot Pro de la pared                         |
+| `VITE_POLL_MS`       | Intervalo de polling (ms)                              |
+| `VITE_MACHINE_SCALE` | `1` (86″) o `0.76` (65″)                               |
 
-**Nunca** pongas credenciales en Vercel: las variables `VITE_*` acaban en el JavaScript público.
+**Nunca** pongas credenciales en una variable `VITE_*`: acaban en el JavaScript público. Las credenciales van en variables de servidor, solo en _Production_ y marcadas como _Sensitive_, que solo lee `api/token.ts`:
+
+| Variable                 | Valor                                                       |
+| ------------------------ | ----------------------------------------------------------- |
+| `SHOWROOM_CLIENT_CODE`   | `client_code` del API client del entorno de `VITE_AUTH_URL` |
+| `SHOWROOM_CLIENT_SECRET` | `client_secret` de ese API client                           |
+| `SHOWROOM_TOTEM_KEY`     | Clave del tótem; la misma que `showroomTokenKey` de la APK  |
+
+La función usa además `VITE_AUTH_URL` (auth-service) y `VITE_PAYMENTS_URL`, las mismas que la web, así que web y token siempre apuntan al mismo entorno.
 
 Una variable cambiada solo vale desde el siguiente despliegue. Desplegar (con `npx vercel login` hecho una vez), desde la raíz del repo; `.vercelignore` deja fuera `android/`, `dist/` y cualquier `.env`:
 

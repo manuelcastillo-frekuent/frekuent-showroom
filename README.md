@@ -24,7 +24,7 @@ pnpm dev          # http://localhost:5180
 ## Modos
 
 - **demo** (por defecto): pagos simulados en el propio navegador (`MockGateway`). En vending se paga tocando el hueco del Spot Pro ("Tap here (demo)"). Es el modo seguro para ferias sin red.
-- **s2s**: cobro real en el Spot Pro a través de la **Payments API** de Frekuent (`S2sGateway`), sin BFF: `create` + `pay`, polling de `/status` y, cuando llega `authorized`, la entrega y `POST /dispense`. Las credenciales viven en la APK, nunca en la web. Si el Spot no está disponible, la pantalla pasa sola a modo simulado. Contrato y errores en [docs/s2s-protocol.md](docs/s2s-protocol.md).
+- **s2s**: cobro real en el Spot Pro a través de la **Payments API** de Frekuent (`S2sGateway`), sin BFF: `create` + `pay`, polling de `/status` y, cuando llega `authorized`, la entrega y `POST /dispense`. Las credenciales viven en Vercel (función `api/token`), nunca en el JavaScript de la web. Si el Spot no está disponible, la pantalla pasa sola a modo simulado. Contrato y errores en [docs/s2s-protocol.md](docs/s2s-protocol.md).
 
 En los dos modos, el botón **«Fail next delivery»** (a la derecha de la máquina) hace que la siguiente entrega se atasque y que se envíe `/dispense` con `success=false` para probar el reembolso.
 
@@ -50,7 +50,7 @@ Variables: `VITE_PAYMENT_MODE` (`demo` | `s2s`), `VITE_AUTH_URL`, `VITE_PAYMENTS
 
 **Proxy de desarrollo**: con `SHOWROOM_DEV_PROXY=1` en el `.env.<modo>`, `pnpm dev:*` reenvía `VITE_AUTH_URL` y `VITE_PAYMENTS_URL` desde su propio origen, para servicios sin CORS como la Payments API de develop. Solo en el navegador del PC: la APK necesita las URLs completas.
 
-**Credenciales**: nunca en un `.env` normal ni en Vercel, porque todo lo `VITE_*` acaba en el JavaScript público. En la APK van en `android/local.properties`; para `pnpm dev:*` en tu equipo, `SHOWROOM_DEV_CLIENT_CODE` y `SHOWROOM_DEV_CLIENT_SECRET` en `.env.<modo>.local` (solo el servidor de desarrollo las usa; una build no las incluye).
+**Credenciales**: nunca en un `.env` normal ni en una variable `VITE_*`, porque todo lo `VITE_*` acaba en el JavaScript público. Desplegadas, van en Vercel como variables de servidor `SHOWROOM_CLIENT_CODE` / `SHOWROOM_CLIENT_SECRET`, que solo lee la función [`api/token.ts`](api/token.ts) (detalle en [android/README.md](android/README.md#payments-api-credenciales-en-vercel)); para `pnpm dev:*` en tu equipo, `SHOWROOM_DEV_CLIENT_CODE` y `SHOWROOM_DEV_CLIENT_SECRET` en `.env.<modo>.local` (solo el servidor de desarrollo las usa; una build no las incluye).
 
 El simulador vive fuera de este repo, en [`../showroom-bff`](../showroom-bff). Mientras no haya endpoints definitivos, hace de servicio de pagos (HTTP), firmware y APK. En su panel tú eres el visitante delante del Spot.
 

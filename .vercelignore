@@ -4,6 +4,8 @@
 .env.*
 android/
 dist/
+# Every file under api/ becomes a function: tests stay out of the upload.
+api/**/*.test.ts
 node_modules/
 .claude/
 .idea/
